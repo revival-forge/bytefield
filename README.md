@@ -61,7 +61,7 @@ does not host them):
 - Desert Combat: [ModDB](https://www.moddb.com/mods/desert-combat);
 - Galactic Conquest: [ModDB](https://www.moddb.com/mods/battlefield-galactic-conquest).
 
-Step by step for players: **[Windows guide](docs/user/windows.md)** ([en español](docs/user/windows.es.md)).
+Step by step for players: **[Windows guide](docs/user/windows.md)** ([en español](docs/user/windows.es.md)), **[macOS guide](docs/user/macos.md)**.
 
 ## Build and play
 
@@ -71,7 +71,8 @@ page. To build Bytefield yourself (it is written in Rust) you need:
 1. **Rust**, installed with [rustup](https://rustup.rs) (stable). It brings `cargo`, the tool that builds the project.
 2. **On Linux**, a C compiler, `pkg-config` and the ALSA headers for sound: on Debian and Ubuntu,
    `sudo apt install build-essential pkg-config libasound2-dev`; on Fedora, `sudo dnf install gcc pkg-config alsa-lib-devel`.
-   **On Windows**, the Visual Studio Build Tools, which rustup offers to install.
+   **On Windows**, the Visual Studio Build Tools, which rustup offers to install. **On macOS**, Xcode's command line tools
+   (`xcode-select --install`).
 
 Then, in the source folder:
 

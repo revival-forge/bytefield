@@ -50,11 +50,14 @@ fn places(home: Option<&Path>, wine_prefix: Option<&Path>) -> Vec<PathBuf> {
     let mut prefixes: Vec<PathBuf> = wine_prefix.map(Path::to_path_buf).into_iter().collect();
     if let Some(h) = home {
         prefixes.push(h.join(".wine"));
-        // (one prefix per game, as Lutris and others leave them)
-        if let Ok(games) = std::fs::read_dir(h.join("Games")) {
-            let mut more: Vec<PathBuf> = games.flatten().map(|e| e.path()).collect();
-            more.sort();
-            prefixes.extend(more);
+        // (one prefix per game, as Lutris and others leave them; on macOS, CrossOver's and Whisky's bottles, which are
+        // Wine prefixes too)
+        for dir in ["Games", "Library/Application Support/CrossOver/Bottles", "Library/Containers/com.isaacmarovitz.Whisky/Bottles"] {
+            if let Ok(games) = std::fs::read_dir(h.join(dir)) {
+                let mut more: Vec<PathBuf> = games.flatten().map(|e| e.path()).collect();
+                more.sort();
+                prefixes.extend(more);
+            }
         }
     }
     let mut v = Vec::new();
@@ -158,6 +161,18 @@ mod tests {
         let p = places(Some(&home), None);
         assert_eq!(p[0], at);
         assert!(p.iter().any(|x| x.ends_with("drive_c/Program Files (x86)/EA GAMES/Battlefield 1942")));
+    }
+
+    #[test]
+    fn the_bottles_of_crossover_and_whisky_are_looked_in() {
+        let home = tmp("bottles");
+        let cx = home.join("Library/Application Support/CrossOver/Bottles/Battlefield 1942/drive_c/Program Files (x86)/EA GAMES/Battlefield 1942");
+        let wh = home.join("Library/Containers/com.isaacmarovitz.Whisky/Bottles/1A2B/drive_c/Program Files/Origin Games/Battlefield 1942");
+        game(&cx);
+        game(&wh);
+        let p = places(Some(&home), None);
+        assert!(p.contains(&cx));
+        assert!(p.contains(&wh));
     }
 
     #[test]
