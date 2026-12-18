@@ -56,6 +56,16 @@ treats mimalloc's use of `__DATE__` as an error.)
    The programs are in `target\release\`: copy `bytefield.exe`, `bytefield-content.exe` and `bytefield-server.exe` to a folder
    of your own.
 
+## On macOS
+
+```
+xcode-select --install
+cargo build --release -p bytefield-client -p bytefield-server -p bytefield-content
+target/release/bytefield
+```
+
+Nothing else is needed: the window and the sound go through macOS's own frameworks, and the pictures through Metal.
+
 ## Packages
 
 The release packages come from two scripts, run in a clean copy of the source; the CI runs the same two on every push

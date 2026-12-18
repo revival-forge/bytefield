@@ -39,7 +39,7 @@ your team, the bots and friendly fire. **START** begins.
 
 ## The configuration files
 
-| File | What | Linux | Windows |
+| File | What | Linux and macOS | Windows |
 |---|---|---|---|
 | `content.cfg` | where the game is, extra mods folders, packs, graphics | `~/.config/bytefield/` | `%APPDATA%\Bytefield\` |
 | `settings.cfg` | menu options (volume, language, name, last game…) | same folder | same folder |
@@ -64,7 +64,7 @@ You rarely need to edit it: the first screen writes `install`, the content folde
 Packs and mods dropped in a content folder are found when Bytefield starts: each in its own subfolder, packs turned on
 the first time (as copying them over the game did with the original). They go to `content.cfg`, so one you turn off
 stays off; one whose folder you delete goes away. The folders: `content` next to the program, and
-`~/.local/share/bytefield/content` (Linux) or `%LOCALAPPDATA%\Bytefield\content` (Windows).
+`~/.local/share/bytefield/content` (Linux and macOS) or `%LOCALAPPDATA%\Bytefield\content` (Windows).
 
 A subfolder with `init.con` is a mod (`content/DC_Final`). One with `Mods/` (or one folder down, as the HD Remaster's
 `Graphics Mod`) is a pack if it lays files over a mod of your install, and a folder of new mods otherwise.

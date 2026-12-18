@@ -58,7 +58,7 @@ Habrá diferencias con el original: cada una es un fallo, y avisar de ellas es l
 Tu propio Battlefield 1942, instalado (la versión 1.6). Las expansiones y los mods son opcionales; cuáles conoce
 Bytefield y dónde conseguirlos, en [docs/user/features.md](docs/user/features.md) (inglés).
 
-Paso a paso: **[guía para Windows](docs/user/windows.es.md)**.
+Paso a paso: **[guía para Windows](docs/user/windows.es.md)**, [guía para macOS](docs/user/macos.md) (inglés).
 
 ## Compilar y jugar
 
@@ -68,7 +68,8 @@ Para compilar Bytefield tú mismo (está escrito en Rust) hace falta:
 1. **Rust**, instalado con [rustup](https://rustup.rs) (estable). Trae `cargo`, la herramienta que compila el proyecto.
 2. **En Linux**, un compilador de C, `pkg-config` y las cabeceras de ALSA para el sonido: en Debian y Ubuntu,
    `sudo apt install build-essential pkg-config libasound2-dev`; en Fedora, `sudo dnf install gcc pkg-config alsa-lib-devel`.
-   **En Windows**, las Visual Studio Build Tools, que rustup se ofrece a instalar.
+   **En Windows**, las Visual Studio Build Tools, que rustup se ofrece a instalar. **En macOS**, las herramientas de línea
+   de órdenes de Xcode (`xcode-select --install`).
 
 Después, en la carpeta del código:
 

@@ -25,10 +25,29 @@ fn cache() -> std::path::PathBuf {
     bytefield_content::first_run::out_dir("cache/bink")
 }
 
+/// `ffmpeg` or `ffprobe`: from the PATH, or on macOS from Homebrew's folders when it is not there (an app started from the
+/// Finder gets a PATH without them).
+fn tool(name: &str) -> Command {
+    Command::new(tool_path(name, std::env::var_os("PATH").as_deref(), cfg!(target_os = "macos")))
+}
+
+fn tool_path(name: &str, path: Option<&std::ffi::OsStr>, homebrew: bool) -> std::path::PathBuf {
+    let on_path = path.is_some_and(|p| std::env::split_paths(p).any(|d| d.join(name).is_file()));
+    if homebrew && !on_path {
+        for dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
+            let p = std::path::Path::new(dir).join(name);
+            if p.is_file() {
+                return p;
+            }
+        }
+    }
+    name.into()
+}
+
 /// `ffmpeg` and `ffprobe` answer.
 fn have_ffmpeg() -> bool {
     static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *OK.get_or_init(|| ["ffmpeg", "ffprobe"].iter().all(|c| Command::new(c).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())))
+    *OK.get_or_init(|| ["ffmpeg", "ffprobe"].iter().all(|c| tool(c).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())))
 }
 
 /// `rel` (as the game's files name it, any case) in the mod's folder, then bf1942's (the mod
@@ -75,7 +94,7 @@ pub fn sound(path: &Path) -> Option<Arc<Pcm>> {
     if !wav.is_file() {
         std::fs::create_dir_all(cache()).ok()?;
         let tmp = wav.with_extension("part");
-        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(path).args(["-vn", "-ac", "2", "-f", "wav"]).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let ok = tool("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(path).args(["-vn", "-ac", "2", "-f", "wav"]).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         if !ok {
             let _ = std::fs::remove_file(&tmp);
             return None;
@@ -99,7 +118,7 @@ impl Picture {
     fn open(path: &Path, looping: bool) -> Option<Picture> {
         let (w, h, fps) = probe(path)?;
         let looped: &[&str] = if looping { &["-stream_loop", "-1"] } else { &[] };
-        let mut child = Command::new("ffmpeg").args(["-v", "error"]).args(looped).arg("-i").arg(path).args(["-an", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        let mut child = tool("ffmpeg").args(["-v", "error"]).args(looped).arg("-i").arg(path).args(["-an", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let mut out = child.stdout.take()?;
         let latest = Arc::new(Mutex::new((None, false)));
         let slot = latest.clone();
@@ -246,7 +265,7 @@ pub fn texture(name: &str, images: &mut Assets<Image>) -> Option<Handle<Image>> 
     let (w, h, fps) = probe(&path)?;
     let k = (TEXTURE_SIDE as f64 / w.max(h) as f64).min(1.0);
     let (w, h) = (((w as f64 * k) as u32).max(1), ((h as f64 * k) as u32).max(1));
-    let out = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&path).args(["-an", "-vf", &format!("scale={w}:{h}"), "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).stderr(Stdio::null()).output().ok()?;
+    let out = tool("ffmpeg").args(["-v", "error", "-i"]).arg(&path).args(["-an", "-vf", &format!("scale={w}:{h}"), "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).stderr(Stdio::null()).output().ok()?;
     let n = (w * h * 4) as usize;
     let frames: Vec<Vec<u8>> = out.stdout.chunks_exact(n).take((TEXTURE_BYTES / n).max(1)).map(|f| f.to_vec()).collect();
     let mut image = Image::new(Extent3d { width: w, height: h, depth_or_array_layers: 1 }, TextureDimension::D2, frames.first()?.clone(), TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
@@ -274,7 +293,7 @@ fn probe(path: &Path) -> Option<(u32, u32, f64)> {
     if !have_ffmpeg() {
         return None;
     }
-    let probe = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0"]).arg(path).output().ok()?;
+    let probe = tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0"]).arg(path).output().ok()?;
     let line = String::from_utf8_lossy(&probe.stdout).trim().to_string();
     let mut it = line.split(',');
     let (w, h): (u32, u32) = (it.next()?.parse().ok()?, it.next()?.parse().ok()?);
@@ -464,6 +483,22 @@ fn backdrop(mut b: ResMut<Backdrop>, mut menu: Option<ResMut<crate::menu::Menu>>
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_on_the_path_is_taken_from_it() {
+        let d = std::env::temp_dir().join(format!("bytefield-tool-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("ffprobe"), "").unwrap();
+        let path = std::env::join_paths([&d]).unwrap();
+        // found on the PATH: the bare name, as before, on every system
+        assert_eq!(tool_path("ffprobe", Some(&path), true), std::path::PathBuf::from("ffprobe"));
+        // not on it, and not looking in Homebrew's folders: the bare name too (the spawn then fails as before)
+        assert_eq!(tool_path("no-such-tool", Some(&path), false), std::path::PathBuf::from("no-such-tool"));
+        assert_eq!(tool_path("no-such-tool", None, false), std::path::PathBuf::from("no-such-tool"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// GC_Podrace's pod has a movie for a screen (`texture "Mods\GCMOD\Movies\PodRacerCockpit"`): a
     /// texture of its frames, the same one each time it is named.
     #[test]
