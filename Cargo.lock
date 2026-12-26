@@ -1796,7 +1796,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
 name = "bytefield-client"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bevy",
  "bytefield-con",
@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "bytefield-con"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytefield-vfs",
  "serde",
@@ -1824,7 +1824,7 @@ dependencies = [
 
 [[package]]
 name = "bytefield-content"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytefield-con",
  "md-5",
@@ -1835,11 +1835,11 @@ dependencies = [
 
 [[package]]
 name = "bytefield-extract"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "bytefield-formats"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytefield-testdata",
  "png",
@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "bytefield-py"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytefield-sim",
  "bytefield-world",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "bytefield-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bincode",
  "bytefield-sim",
@@ -1869,7 +1869,7 @@ dependencies = [
 
 [[package]]
 name = "bytefield-sim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bincode",
  "bytefield-con",
@@ -1890,18 +1890,18 @@ dependencies = [
 
 [[package]]
 name = "bytefield-testdata"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "bytefield-vfs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lzokay-native",
 ]
 
 [[package]]
 name = "bytefield-world"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytefield-con",
  "bytefield-formats",
