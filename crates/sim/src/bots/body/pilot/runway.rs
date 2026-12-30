@@ -146,7 +146,7 @@ impl Pilot {
             let busy = || {
                 v.vehicles().iter().any(|p| {
                     let (t, _) = along_deck(pos, d, end, p.pos);
-                    p.class.flies() && p.vehicle != i.vehicle && !p.driver_free && (p.pos[1] - pos[1]).abs() < 8.0 && flat(p.pos, [o.pos[0], o.pos[2]]) < o.radius + DECK_PAST_M && (dist3(p.velocity, o.velocity) > 2.0 || t > 0.0)
+                    p.class.flies() && p.vehicle != i.vehicle && !p.driver_free && !p.kept && (p.pos[1] - pos[1]).abs() < 8.0 && flat(p.pos, [o.pos[0], o.pos[2]]) < o.radius + DECK_PAST_M && (dist3(p.velocity, o.velocity) > 2.0 || t > 0.0)
                 })
             };
             if roll < 2.0 && v.time - *self.lane_since.get_or_insert(v.time) < DECK_WAIT_S && busy() {
