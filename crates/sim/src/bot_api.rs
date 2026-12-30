@@ -910,7 +910,9 @@ impl<'w> crate::Sim<'w> {
         vec![
             (crate::soldier::axis::YAW, 0.0),
             (crate::soldier::axis::THROTTLE, if near || yaw.abs() > 60.0 { 0.0 } else if d2t < 25.0 { 0.5 } else { 1.0 }),
-            (crate::soldier::axis::MOUSE_X, (yaw / TURN).clamp(-10.0, 10.0)),
+            // (a part of the error a step, as the bots' other turns: the view turns twice as far for a unit as [`TURN`] says, and asking for
+            // it all it overshot by as much again, and swung from side to side on the spot)
+            (crate::soldier::axis::MOUSE_X, (crate::bots::body::TURN * yaw / TURN).clamp(-10.0, 10.0)),
             (crate::soldier::axis::MOUSE_Y, 0.0),
             (crate::soldier::axis::FIRE, 0.0),
             (crate::soldier::axis::ACTION, 0.0),
@@ -1401,6 +1403,54 @@ mod tests {
         fn think(&mut self, _: &BotView) -> Vec<(usize, f32)> {
             vec![(crate::soldier::axis::THROTTLE, 1.0)]
         }
+    }
+
+    /// Goes to the driver's seat of the vehicle it is told, and keeps the turn it asks for each step.
+    struct ToSeat(std::sync::Arc<std::sync::Mutex<(Option<usize>, Vec<f32>)>>);
+    impl Mind for ToSeat {
+        fn think(&mut self, view: &BotView) -> Vec<(usize, f32)> {
+            let mut told = self.0.lock().unwrap();
+            let Some(ride) = told.0 else { return Vec::new() };
+            let axes = view.axes_to_seat(ride, 0, false);
+            told.1.push(axes.iter().find(|a| a.0 == crate::soldier::axis::MOUSE_X).map_or(0.0, |a| a.1));
+            axes
+        }
+    }
+
+    /// On its way to a seat that is not in front of it, a bot turns to it and goes on: it used to turn past it by as much again each step, and
+    /// swung from side to side.
+    #[test]
+    fn the_way_to_a_seat_does_not_swing() {
+        let game = bytefield_testdata::require!(Base);
+        let w = crate::World::load(&game, "bf1942", "El_Alamein", "conquest").unwrap();
+        let mut s = crate::Sim::new(&w, 1.0 / 30.0);
+        s.round.playing = true;
+        s.start_conquest();
+        s.enable_bots();
+        let told = std::sync::Arc::new(std::sync::Mutex::new((None, Vec::new())));
+        let mind = told.clone();
+        s.set_minds(1, Box::new(move |_| Box::new(ToSeat(mind.clone()))));
+        let k = s.join(1, true);
+        let mut guard = 0;
+        while !s.players[k].alive && guard < 900 {
+            s.step();
+            guard += 1;
+        }
+        let me = s.me(k).expect("alive");
+        // one well to a side of it, and not so near that it gets there in the time looked at
+        let ride = (0..s.vehicles.len()).filter(|&j| s.free_to_ride(j)).find(|&j| {
+            let to = s.vehicles[j].craft.body.pos;
+            let to = [to[0] - me.pos[0], to[2] - me.pos[2]];
+            to[0].hypot(to[1]) > 20.0 && (50.0..130.0).contains(&side(me.view[2], to).abs())
+        });
+        told.lock().unwrap().0 = Some(ride.expect("a vehicle to a side"));
+        for _ in 0..60 {
+            s.step();
+        }
+        let turns = &told.lock().unwrap().1;
+        let swings = turns.windows(2).filter(|t| t[0] * t[1] < 0.0 && t[0].abs() > 0.5 && t[1].abs() > 0.5).count();
+        assert!(turns.len() >= 55 && turns[0].abs() > 1.0 && swings == 0, "{swings} swings: {turns:?}");
+        assert!(turns.last().unwrap().abs() < 0.5, "it faces it: {turns:?}");
     }
 
     /// A dead bot's last order must not stay on its body (the user, 3-nov: one killed in El_Alamein slid along the ground).
