@@ -7,19 +7,35 @@ impl Pilot {
     /// In the air ([`Pilot::fly`], once off the ground).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn fly_air(&mut self, v: &BotView, i: &Inside, axes: &mut Vec<(usize, f32)>, others: &[Other], rng: &mut Rng, shooter: &mut Shooter, a: &Attitude, player: usize) {
+        let area = v.combat_area();
+        let middle = [area[0] + 0.5 * area[2], area[1] + 0.5 * area[3]];
+        let busy = self.lock.is_some() || self.fight.chased() || shooter.target.is_some() || matches!(self.run, Some(Run { phase: RunPhase::In, .. }));
+        self.homeward = goes_home(self.homeward, area, a.pos, a.vel, a.f, busy);
+        self.fight.homeward = self.homeward;
         if self.dogfight_takes_over(v, i, axes, others, rng, shooter, a, player) {
             return;
         }
         // B23: an attack run: pulling away (straight, climbing) or coming in on the target (what it aims at is fixed for the run)
-        let pass = if let Some(FlightOrder { end: FlightEnd::Pass { target, .. }, .. }) = self.flight { Some(target) } else { self.run = None; None };
+        let pass = match self.flight {
+            _ if self.homeward => None,
+            Some(FlightOrder { end: FlightEnd::Pass { target, .. }, .. }) => Some(target),
+            _ => {
+                self.run = None;
+                None
+            }
+        };
         let bombs = pass.is_some() && i.alt_fire == AltFire::Drops;
         let mut meta = self.air_goal(v, rng, a.pos, a.f);
+        if self.homeward {
+            meta = middle;
+        }
         let forced = match pass {
+            _ if self.homeward => Some(None),
             Some(tg) => self.attack_run(v, a, others, tg, bombs, &mut meta, player),
             None => None,
         };
-        let in_run = matches!(self.run, Some(Run { phase: RunPhase::In, .. }));
-        let mut heading_d = self.heading_to(a, meta, pass.is_some(), player);
+        let in_run = !self.homeward && matches!(self.run, Some(Run { phase: RunPhase::In, .. }));
+        let mut heading_d = self.heading_to(a, meta, pass.is_some() || self.homeward, player);
         self.look(v, a, others, rng, shooter, forced, player);
         let mut goal_alt = self.goal_altitude(a, axes, shooter, bombs && in_run);
         let (diving, lead) = self.aim_and_fire(v, a, axes, others, shooter, bombs && in_run, in_run, &mut heading_d, &mut goal_alt, player);
@@ -345,5 +361,42 @@ impl Pilot {
         axes.push((PITCH, PITCH_SIGN * cab.clamp(-1.0, 1.0)));
         axes.push((BANK, ala.clamp(-1.0, 1.0)));
         axes.push((axis::YAW, (0.03 * heading_d).clamp(-0.4, 0.4)));
+    }
+}
+
+/// How far inside the play area a point is, m (negative outside).
+fn depth(area: [f32; 4], p: [f32; 2]) -> f32 {
+    (p[0] - area[0]).min(area[0] + area[2] - p[0]).min(p[1] - area[1]).min(area[1] + area[3] - p[1])
+}
+
+/// Whether a pilot turns back to the middle of the play area: near its edge and going out, until it is inside with its nose about there.
+/// `busy`: it has something to lose by it ([`HOME_EDGE_BUSY_M`]).
+fn goes_home(homeward: bool, area: [f32; 4], pos: [f32; 3], vel: [f32; 3], f: [f32; 3], busy: bool) -> bool {
+    let now = depth(area, [pos[0], pos[2]]);
+    if homeward {
+        let to = [area[0] + 0.5 * area[2] - pos[0], area[1] + 0.5 * area[3] - pos[2]];
+        return now < 0.0 || angle_between(f, to).abs() > HOME_NOSE;
+    }
+    now < if busy { HOME_EDGE_BUSY_M } else { HOME_EDGE_M } && depth(area, [pos[0] + vel[0], pos[2] + vel[2]]) < now
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Going out over the edge it turns back, whatever it is at, and goes on with it once inside and pointing in.
+    #[test]
+    fn he_does_not_fly_out_of_the_play_area() {
+        let area = [0.0, 0.0, 2048.0, 2048.0];
+        let (out, home) = ([0.0, 0.0, 60.0], [0.0, 0.0, -60.0]);
+        let at = |z: f32| [1000.0, 150.0, z];
+        assert!(goes_home(false, area, at(1800.0), out, [0.0, 0.0, 1.0], false), "with nothing to do, in good time");
+        assert!(!goes_home(false, area, at(1800.0), out, [0.0, 0.0, 1.0], true), "after an enemy, later");
+        assert!(goes_home(false, area, at(1970.0), out, [0.0, 0.0, 1.0], true), "but it does");
+        assert!(!goes_home(false, area, at(1970.0), home, [0.0, 0.0, -1.0], false), "coming back in");
+        assert!(!goes_home(false, area, at(1000.0), out, [0.0, 0.0, 1.0], false));
+        assert!(goes_home(true, area, at(2100.0), home, [0.0, 0.0, -1.0], false), "still outside");
+        assert!(goes_home(true, area, at(1900.0), out, [1.0, 0.0, 0.0], false), "still turning");
+        assert!(!goes_home(true, area, at(1900.0), home, [0.0, 0.0, -1.0], false));
     }
 }
