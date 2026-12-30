@@ -780,6 +780,11 @@ impl<'s> BotView<'s, '_> {
         self.sim.world.level.terrain.water_level as f32
     }
 
+    /// The side of the level's square of terrain, m.
+    pub fn world_size(&self) -> f32 {
+        self.sim.world.level.terrain.world_size as f32
+    }
+
     /// The level's pathfinding map, or the one made for it when it ships none: 1 m a pixel, not 0 for blocked.
     pub fn nav(&self, kind: Nav) -> Option<PathMap> {
         self.sim.world.nav_map(kind).map(|m| (*m).clone())
