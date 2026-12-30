@@ -1,6 +1,6 @@
 //! The Bink movies and music: the start's movies (`Game/Startup.con`:
-//! `renderer.playBink <file> <seconds>`, EA, Dice, Intro and Legal, each skippable once that long
-//! has gone) and the menu's music (`Game.setMenuMusicFilename` of the mod's `init.con`).
+//! `renderer.playBink <file> <seconds>`, EA, Dice, Intro and Legal; any key or mouse button goes past them all,
+//! to the menu) and the menu's music (`Game.setMenuMusicFilename` of the mod's `init.con`).
 //!
 //! Bink is decoded by `ffmpeg` (it has Bink video and audio decoders), when it is installed:
 //! without it there are no movies nor music. The sound is converted once to a wav under
@@ -156,7 +156,6 @@ struct Showing {
     voice: Option<u64>,
     /// its length (the sound's when the picture has none: the end of its frames otherwise)
     length: Option<f32>,
-    skip_after: f32,
     started: f32,
     shown: u64,
     ended: bool,
@@ -165,12 +164,13 @@ struct Showing {
 /// The movies still to play, in order, and the one playing.
 #[derive(Resource, Default)]
 pub struct Movies {
-    queue: VecDeque<(PathBuf, f32)>,
+    queue: VecDeque<PathBuf>,
     now: Option<Showing>,
 }
 
 impl Movies {
-    /// The start's movies of `Game/Startup.con` (the vfs's), the files where the game has them.
+    /// The start's movies of `Game/Startup.con` (the vfs's), the files where the game has them. (Its seconds, how long
+    /// each must play before it can be skipped, are not followed: a player who presses something wants the menu.)
     pub fn start(vfs: &bytefield_vfs::Vfs, game: &Path, mod_name: &str) -> Movies {
         let text = ["bf1942/game/startup.con", "Bf1942/Game/Startup.con"].iter().find_map(|p| vfs.read(p).ok()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         let queue = text
@@ -181,8 +181,7 @@ impl Movies {
                     return None;
                 }
                 let file = w.next()?.trim_matches('"');
-                let skip = w.next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
-                Some((resolve(game, mod_name, file)?, skip))
+                resolve(game, mod_name, file)
             })
             .collect();
         Movies { queue, now: None }
@@ -301,9 +300,13 @@ fn probe(path: &Path) -> Option<(u32, u32, f64)> {
     Some((w, h, fps))
 }
 
-fn play(mut commands: Commands, mut movies: ResMut<Movies>, mut images: ResMut<Assets<Image>>, sounds: Option<Res<Sounds>>, time: Res<Time<Real>>, keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>) {
+/// Plays the start's movies one after another; any key or mouse button ends them all.
+pub fn play(mut commands: Commands, mut movies: ResMut<Movies>, mut images: ResMut<Assets<Image>>, sounds: Option<Res<Sounds>>, time: Res<Time<Real>>, keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>) {
     let now = time.elapsed_secs();
-    let skip = keys.any_just_pressed([KeyCode::Escape, KeyCode::Space, KeyCode::Enter]) || mouse.just_pressed(MouseButton::Left);
+    let skip = keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some();
+    if skip {
+        movies.queue.clear();
+    }
     if let Some(s) = movies.now.as_mut() {
         let t = now - s.started;
         if let Some(p) = s.picture.as_ref() {
@@ -321,7 +324,7 @@ fn play(mut commands: Commands, mut movies: ResMut<Movies>, mut images: ResMut<A
             }
         }
         let over = s.ended || s.length.is_some_and(|l| t >= l) || (s.picture.is_none() && s.length.is_none());
-        if over || (skip && t >= s.skip_after) {
+        if over || skip {
             let s = movies.now.take().unwrap();
             debug!("movie over at {t:.1} s, {} frames", s.shown);
             if let (Some(v), Some(snd)) = (s.voice, sounds.as_ref()) {
@@ -332,7 +335,7 @@ fn play(mut commands: Commands, mut movies: ResMut<Movies>, mut images: ResMut<A
             return;
         }
     }
-    let Some((path, skip_after)) = movies.queue.pop_front() else {
+    let Some(path) = movies.queue.pop_front() else {
         commands.remove_resource::<Movies>();
         return;
     };
@@ -347,8 +350,8 @@ fn play(mut commands: Commands, mut movies: ResMut<Movies>, mut images: ResMut<A
         .spawn((Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }, BackgroundColor(Color::BLACK), GlobalZIndex(1000)))
         .with_child((Node { height: Val::Vh(100.0), width: Val::Vh(100.0 * w as f32 / h as f32), max_width: Val::Vw(100.0), ..default() }, ImageNode::new(image.clone())))
         .id();
-    info!("movie: {} ({}x{}, skippable after {skip_after} s)", path.display(), w, h);
-    movies.now = Some(Showing { picture, image, root, voice, length, skip_after, started: now, shown: 0, ended: false });
+    info!("movie: {} ({}x{})", path.display(), w, h);
+    movies.now = Some(Showing { picture, image, root, voice, length, started: now, shown: 0, ended: false });
 }
 
 /// The mod's music for a level loading (`Game.setLoadMusicFilename`), as [`MenuMusic`]'s. It goes on through the briefing until READY: level 3, nobody has heard the original.
@@ -484,6 +487,28 @@ fn backdrop(mut b: ResMut<Backdrop>, mut menu: Option<ResMut<crate::menu::Menu>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Any key or mouse button, at any time: all the start's movies are over, not only the one on screen. (With no such files each
+    /// one opens without a picture, so neither the game's nor ffmpeg is needed.)
+    #[test]
+    fn a_press_goes_past_all_the_movies() {
+        for button in [None, Some(false), Some(true)] {
+            let mut app = App::new();
+            app.insert_resource(Movies { queue: ["a.bik", "b.bik", "c.bik"].map(|f| PathBuf::from("no-such-folder").join(f)).into(), now: None });
+            app.init_resource::<Assets<Image>>().init_resource::<Time<Real>>().init_resource::<ButtonInput<KeyCode>>().init_resource::<ButtonInput<MouseButton>>();
+            app.add_systems(Update, super::play.run_if(resource_exists::<Movies>));
+            app.update();
+            assert!(app.world().resource::<Movies>().now.is_some() && app.world().resource::<Movies>().queue.len() == 2);
+            match button {
+                None => {}
+                Some(true) => app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Right),
+                Some(false) => app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyA),
+            }
+            app.update();
+            assert_eq!(app.world().contains_resource::<Movies>(), button.is_none(), "the next one plays if nobody presses anything");
+            assert_eq!(app.world_mut().query::<&ImageNode>().iter(app.world()).count(), button.is_none() as usize);
+        }
+    }
 
     #[test]
     fn a_tool_on_the_path_is_taken_from_it() {
