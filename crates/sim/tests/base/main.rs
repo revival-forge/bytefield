@@ -15,6 +15,7 @@ mod kill_material;
 mod lightmaps;
 mod meter_last_shot;
 mod pco_near_human;
+mod plane_for_a_person;
 mod rigid_hit_damage;
 mod round_share;
 mod round_events;

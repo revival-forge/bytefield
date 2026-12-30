@@ -158,6 +158,7 @@ pub(super) fn camera(
     mut near: Query<(&mut Transform, &FirstPerson), Without<PlayCamera>>,
     time: Res<Time>,
     mut smooth: Local<Option<Quat>>,
+    mut shaker: Local<Shaker>,
 ) {
     let Ok((mut t, mut proj)) = q.single_mut() else { return };
     camera_place(&g, &mut t);
@@ -168,6 +169,9 @@ pub(super) fn camera(
         let r = smooth.map_or(t.rotation, |r| r.slerp(t.rotation, k));
         *smooth = Some(r);
         t.rotation = r;
+    }
+    if let Some(q) = shaker.frame(&g, time.delta_secs()) {
+        t.rotation *= q;
     }
     let z = zoom(&g);
     let p = &g.session.sim.players[g.player];
@@ -202,6 +206,12 @@ pub(super) fn camera(
     }
 }
 
+/// The sight over a sniper's scope (`setSniperSight`), as the pieces' left, top, width and height on the original's screen of
+/// 800 x 600: a dot in the middle, a line to it from each side and one from below, all black, none from above. Level 2: measured
+/// in a frame of a video of the original on Wake, where each stops short of the dot, 16 at the sides and 12 below.
+// (there the dot is half a unit left of and under the middle; here it is on it, where the round goes)
+const SIGHT: [[f32; 4]; 4] = [[399.5, 299.5, 1.0, 1.0], [0.0, 299.5, 383.5, 1.0], [416.5, 299.5, 383.5, 1.0], [399.5, 312.5, 1.0, 287.5]];
+
 /// The scope's picture: made once (its texture from `menu/texture/<icon>`, as wide as a 4:3
 /// screen as high as ours, black on both sides), shown while zoomed with a scope. (The `.dds` of
 /// the same name when there is no `.tga`: DC's `m25_scope.tga` is `m25_scope.dds`.)
@@ -214,6 +224,7 @@ pub(super) fn scope(mut commands: Commands, g: Res<Game>, mut images: ResMut<Ass
         *made = true;
         let p = &g.session.sim.players[g.player];
         let icon = p.soldier.and_then(|i| g.session.sim.vehicles[i].soldier()?.weapon.as_ref().map(|w| w.template.name.clone()));
+        let sight = icon.as_ref().and_then(|w| g.session.sim.world.db.object_template(w)?.get("setsnipersight")?.first()?.trim().parse::<f32>().ok()).is_some_and(|v| v != 0.0);
         let file = icon.and_then(|w| g.session.sim.world.db.object_template(&w)?.get("setscopeicon")?.first().map(|f| f.trim_matches('"').to_string())).unwrap_or_else(|| "sniper.tga".into());
         let stem = file.rsplit_once('.').map_or(file.as_str(), |s| s.0);
         let Some(handle) = cache.texture(&g.session.sim.world.vfs, &format!("menu/Texture/{stem}"), &mut images) else {
@@ -226,7 +237,24 @@ pub(super) fn scope(mut commands: Commands, g: Res<Game>, mut images: ResMut<Ass
             .with_children(|c| {
                 c.spawn(black());
                 // drawn over a 4:3 screen in the original: its circle is round so stretched
-                c.spawn((ImageNode { image: handle, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }, Node { height: Val::Percent(100.0), aspect_ratio: Some(4.0 / 3.0), ..default() }));
+                let picture = (ImageNode { image: handle, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }, Node { height: Val::Percent(100.0), aspect_ratio: Some(4.0 / 3.0), ..default() });
+                // (the picture is the tube alone, its middle clear: the sight is drawn over it)
+                c.spawn(picture).with_children(|c| {
+                    for [x, y, w, h] in SIGHT.into_iter().filter(|_| sight) {
+                        let node = Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(x / 8.0),
+                            top: Val::Percent(y / 6.0),
+                            width: Val::Percent(w / 8.0),
+                            height: Val::Percent(h / 6.0),
+                            // (on a small window too)
+                            min_width: Val::Px(1.0),
+                            min_height: Val::Px(1.0),
+                            ..default()
+                        };
+                        c.spawn((node, BackgroundColor(Color::BLACK)));
+                    }
+                });
                 c.spawn(black());
             });
         return;

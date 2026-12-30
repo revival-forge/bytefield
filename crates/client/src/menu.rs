@@ -353,7 +353,12 @@ impl Plugin for MenuPlugin {
         app.init_resource::<Steps>()
             .add_systems(First, run_steps)
             // (each on its own: Esc takes the Menu away in the sync points of this chain, which panicked its next system)
-            .add_systems(Update, (dropped, define_key, build, buttons, wheel, typing, scale, load).chain().distributive_run_if(resource_exists::<Menu>))
+            // (under the start's movies the menu takes no input, and `play` comes after it: the press that ends them is
+            // not also a click on the menu)
+            .add_systems(Update, {
+                let no_movie = || not(resource_exists::<crate::movie::Movies>);
+                (dropped, define_key.run_if(no_movie()), build, buttons.run_if(no_movie()), wheel.run_if(no_movie()), typing.run_if(no_movie()), scale, load).chain().distributive_run_if(resource_exists::<Menu>).before(crate::movie::play)
+            })
             .add_systems(Update, escape.before(crate::play::chat_box).before(define_key).run_if(resource_exists::<crate::play::Game>));
     }
 }
@@ -1343,12 +1348,35 @@ fn wheel(mut menu: ResMut<Menu>, mut events: MessageReader<MouseWheel>) {
     }
 }
 
-/// The server's address is typed on the join page; Enter joins. On the options' page, a folder; Enter adds it.
+/// The list's first row that shows row `at`, moved no more than it must from `scroll`.
+fn scroll_to(scroll: usize, at: usize, rows: usize) -> usize {
+    scroll.min(at).max((at + 1).saturating_sub(rows))
+}
+
+/// The server's address is typed on the join page; Enter joins. On the options' page, a folder; Enter adds it. Where a game is
+/// created, up and down pick the level before and after (held, they go on; at the list's ends they stop).
 fn typing(mut menu: ResMut<Menu>, mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>) {
     use bevy::input::keyboard::Key;
     let mut changed = false;
     for k in keys.read() {
         if !k.state.is_pressed() || menu.loading.is_some() || menu.asking.is_some() {
+            continue;
+        }
+        if menu.page == Page::CreateGame {
+            // (from the one asked for already, if two come in a frame; `buttons` picks it, with its sound)
+            let at = match menu.pending {
+                Some(Act::Level(i)) if i < menu.levels.len() => i,
+                _ => menu.level,
+            };
+            let to = match &k.logical_key {
+                Key::ArrowUp => at.saturating_sub(1),
+                Key::ArrowDown => (at + 1).min(menu.levels.len().saturating_sub(1)),
+                _ => continue,
+            };
+            if to != at {
+                menu.scroll = scroll_to(menu.scroll, to, LEVEL_ROWS);
+                menu.pending = Some(Act::Level(to));
+            }
             continue;
         }
         if menu.page == Page::Options {
@@ -1512,6 +1540,17 @@ mod data_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_list_follows_the_picked_level() {
+        // (17 rows from the third: rows 3 to 19 are in sight, and leave it where it is)
+        assert_eq!([3, 10, 19].map(|at| scroll_to(3, at, 17)), [3, 3, 3]);
+        assert_eq!(scroll_to(3, 2, 17), 2, "one up over the top");
+        assert_eq!(scroll_to(3, 20, 17), 4, "one down past the foot");
+        // (scrolled away with the wheel, it comes back to the picked one)
+        assert_eq!(scroll_to(0, 30, 17), 14);
+        assert_eq!(scroll_to(12, 0, 17), 0);
+    }
 
     #[test]
     fn a_typed_folder_and_its_end() {
