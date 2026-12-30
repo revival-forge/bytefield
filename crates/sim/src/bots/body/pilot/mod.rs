@@ -75,6 +75,42 @@ const AIRSHIP_LAND_M: f32 = 8.0;
 const WING_SPAN: f32 = 8.0;
 /// What must be free ahead to take off, m.
 const RUNWAY_LENGTH: f32 = 250.0;
+/// A ship this big has a deck planes run along, m (its radius).
+const DECK_SHIP_M: f32 = 60.0;
+/// On a deck it runs down a lane along the ship, this far to the left of its middle line, m: the tower stands to the right, and its wings
+/// clip it from the middle (measured on the Enterprise, the Hornet and the Shokaku: every run 5-8 m to the left got away, those within
+/// 2 m of the middle hit the tower). It heads for the point of the lane this far ahead, m.
+const DECK_LANE_M: f32 = 6.0;
+const DECK_LEAD_M: f32 = 40.0;
+/// More askew than this it leaves along its nose, degrees: a ship that turned under it left it standing across the deck, with no room to
+/// turn into the lane.
+const DECK_ASKEW: f32 = 40.0;
+/// One at a time: it stands while another plane rolls down the deck, or waits ahead of it to do so, but no longer than this, s (whoever
+/// sits in the one ahead may not mean to leave).
+const DECK_WAIT_S: f64 = 12.0;
+/// The deck may reach past the ship's radius (taken from its middle, not its hull's: the Hornet's planes stand 111 m aft), m.
+const DECK_PAST_M: f32 = 60.0;
+/// Reading the run ([`Pilot::reads_run`]): it looks along the ground in steps this long, m; a step that rises more than this share of it
+/// is a wall; and past a drop it goes on at most this much lower a step (it leaves the ground there, or runs down).
+const RUN_STEP_M: f32 = 10.0;
+const RUN_RISE: f32 = 0.3;
+const RUN_FALL: f32 = 0.1;
+/// Each degree off its nose costs it this much run, m: turning on the ground takes room it does not see to.
+const RUN_TURN_M: f32 = 0.3;
+/// A clear run this long is enough to be up before its end and over what stands there, m (rolling from a stop, the fighters and bombers
+/// pass [`V_ROTATE`] in 110-130 m, and 185 m on Wake's Corsair was 4 m up, at a guard tower); the nearest one to its nose is taken, and
+/// with none this long the longest.
+const RUN_ENOUGH_M: f32 = 200.0;
+/// It steers by where the nose will point this much later at the rate it is turning, s (on Wake, 1 s did better than 0.6 s or 1.5 s).
+const RUN_EASE_S: f32 = 1.0;
+/// With a run shorter than that it looks again every so many metres, below this speed (m/s), up to 35° to either side: past the plane parked
+/// ahead the airstrip may be clear (Wake's fighters ran straight into the hut 110 m off their nose, the strip beside it).
+const RUN_LOOK_M: f32 = 8.0;
+const RUN_LOOK_SPEED: f32 = 20.0;
+/// ... and changes its mind only for a run this much longer, m, so as not to swing from one side to the other.
+const RUN_BETTER_M: f32 = 25.0;
+/// A swing that lost this much from one look at the wheel to the next is slowing down, degrees ([`runway::steadies`]).
+const STEADIES_DEG: f32 = 0.5;
 
 /// A VTOL takeoff ([`Pilot::vtol`]): the height over where it stood that it slides out at, m (over the parked craft beside it).
 const VTOL_SLIDE_HEIGHT: f32 = 5.0;
@@ -267,6 +303,15 @@ pub struct Pilot {
     in_the_air: bool,
     /// the runway heading, on starting (x, z)
     runway: Option<[f32; 2]>,
+    /// where it chose its run, when that was a short one
+    short_run: Option<[f32; 3]>,
+    /// on a deck, instead: the ship, which end it runs to (1 the bow, -1 the stern) and its lane, m to the right of the middle line
+    lane: Option<(usize, f32, f32)>,
+    /// since when it waits for the deck to be clear
+    lane_since: Option<f64>,
+    /// it reads the ground it will run over: a gentle rise is no wall, a sharp turn costs it, and on a carrier it runs along the deck
+    /// (bots; the plain bot looks along a level line and takes the longest)
+    pub reads_run: bool,
     /// since when it has been standing still on the ground
     stopped_since: Option<f64>,
     /// since when it switches to attacking (you cannot dive forever)
@@ -275,6 +320,10 @@ pub struct Pilot {
     wheel_sign: f32,
     wheel: Option<(f64, f32)>,
     look_wheel: f64,
+    /// where its nose pointed at that look, and how far it had turned since the one before, degrees
+    nose_turn: Option<([f32; 3], f32)>,
+    /// where its nose pointed a step ago, on the ground
+    last_nose: Option<[f32; 3]>,
     look_ahead: f64,
     obstacle: bool,
     missile_at: f64,
@@ -357,7 +406,7 @@ struct Attitude {
 
 impl Default for Pilot {
     fn default() -> Pilot {
-        Pilot { previous: None, in_the_air: false, runway: None, stopped_since: None, dive_out: 0.0, burst_until: 0.0, wheel_sign: 1.0, wheel: None, look_wheel: 0.0, look_ahead: 0.0, obstacle: false, missile_at: 0.0, meta: None, change_goal: 0.0, previous_heading: None, seen_target: None, target_speed: [0.0; 3], imposed_goal: None, attack_run: false, flight: None, dogfight: false, lock: None, taken: [usize::MAX; 6], fight: Default::default(), trace_t: f64::MIN, airship: false, run: None, vtol: false, takeoff: None, hover: Hover::default() }
+        Pilot { previous: None, in_the_air: false, runway: None, short_run: None, lane: None, lane_since: None, reads_run: false, stopped_since: None, dive_out: 0.0, burst_until: 0.0, wheel_sign: 1.0, wheel: None, look_wheel: 0.0, nose_turn: None, last_nose: None, look_ahead: 0.0, obstacle: false, missile_at: 0.0, meta: None, change_goal: 0.0, previous_heading: None, seen_target: None, target_speed: [0.0; 3], imposed_goal: None, attack_run: false, flight: None, dogfight: false, lock: None, taken: [usize::MAX; 6], fight: Default::default(), trace_t: f64::MIN, airship: false, run: None, vtol: false, takeoff: None, hover: Hover::default() }
     }
 }
 
@@ -500,6 +549,10 @@ impl Pilot {
         if self.in_the_air && s < 6.0 && h < 4.0 {
             self.in_the_air = false;
             self.runway = None;
+            self.short_run = None;
+            self.last_nose = None;
+            self.lane = None;
+            self.lane_since = None;
             self.takeoff = None;
         }
         axes.push((axis::THROTTLE, 1.0));
