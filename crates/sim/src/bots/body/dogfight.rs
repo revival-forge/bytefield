@@ -307,6 +307,8 @@ struct Seen {
 /// wandering of its aim and when it may fire.
 #[derive(Clone, Debug, Default)]
 pub struct Fight {
+    /// it is flying out of the play area and turns back ([`super::pilot::Pilot`] says so): it lets the fight be
+    pub homeward: bool,
     stick: Stick,
     seen: Vec<Seen>,
     /// its aim wanders from one error to the next, degrees (right, up): from, to, and when the next was drawn
@@ -354,6 +356,11 @@ const REFUGE_M: f32 = 400.0;
 const WEAVE_S: f64 = 2.5;
 
 impl Fight {
+    /// Whether an enemy aircraft is on its tail.
+    pub fn chased(&self) -> bool {
+        self.seen.iter().any(|a| a.tail_since.is_some())
+    }
+
     /// The aircraft in sight, each followed from where it was seen the last time.
     fn look(&mut self, v: &BotView, i: &Inside, others: &[Other]) {
         let t = v.time;
@@ -447,6 +454,10 @@ impl Fight {
             if let Some(a) = threat.as_ref().or(ordered).or(nearest) {
                 *lock = Some(Lock { since: t, ..a.lock });
             }
+        }
+        let threat = threat.filter(|_| !self.homeward);
+        if self.homeward {
+            *lock = None;
         }
         let target = lock.and_then(|l| self.seen.iter().find(|a| a.lock.player == l.player).copied());
         if let (Some(l), Some(a)) = (lock.as_mut(), target) {
