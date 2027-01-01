@@ -9,6 +9,7 @@ window is one client of it among others (tests, Python, command-line tools, the 
 | Crate | What it is | Depends on |
 |---|---|---|
 | `vfs` | The game's file system: `.rfa` archives (LZO1X), mod search paths, patch archives overriding base ones, case-insensitive lookup | — |
+| `bink` | The `.bik` movies and music decoded (a port of ffmpeg's Bink decoders) | — |
 | `con-lang` | The `.con` script interpreter: language, sessions (a mod mounted and its scripts run) and the template database | `vfs` |
 | `formats` | Readers for the data files: textures (DDS, TGA), meshes (`.sm`, `.tm`), terrain, animations, sounds' scripts, lexicon | — |
 | `world` | A level's static world: terrain and placed objects, built from the template database | `vfs`, `con-lang`, `formats` |
