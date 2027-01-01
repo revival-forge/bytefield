@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 mimalloc = { version = "0.1", default-features = false }
 bytefield-vfs = { path = "../vfs" }
+bytefield-bink = { path = "../bink" }
 bytefield-con = { path = "../con-lang" }
 bytefield-content = { path = "../content" }
 bytefield-formats = { path = "../formats" }

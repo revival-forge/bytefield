@@ -17,6 +17,7 @@ dependency, so they can be tested on their own. Each reader's module starts with
 | `LightmapShadowBits.lsb` | The terrain's baked shadow, one tile per colour tile, run-length encoded | `formats::lsb` |
 | `.ske`, `.baf`, `.skn` | Skeletons, bone animations and skins of the soldiers | `formats::anim` |
 | `.ssc` | Sound scripts: which samples an object plays, layered and pitched by its state | `formats::ssc` |
+| `.bik` | Movies and music: Bink, versions f to k (ported from ffmpeg's decoders) | `bink` |
 | `lexiconAll.dat` | The mod's texts in every language (UTF-16) | `formats::lexicon` |
 | `Pathfinding/*.raw` | The bots' pathfinding maps that the levels ship with | `formats::pathmap` |
 

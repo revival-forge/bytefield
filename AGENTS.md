@@ -21,8 +21,9 @@ This is the rule that decides whether a change can be accepted at all (`CONTRIBU
 - `crates/vfs`, `crates/con-lang`, `crates/formats`, `crates/sim`: the core. It does not depend on Bevy and it is
   deterministic: the same inputs give the same state, bit for bit.
 - `crates/world`, `crates/client`: the Bevy client. `crates/server`: the dedicated server and our own network protocol.
-  `crates/content`: install detection and the content catalog. `crates/extract`: importing from the discs. `crates/py`: the
-  Python bindings (`import bytefield`). `crates/testdata`: the test data layers.
+  `crates/content`: install detection and the content catalog. `crates/extract`: importing from the discs.
+  `crates/bink`: the `.bik` movies and music decoded. `crates/py`: the Python bindings (`import bytefield`).
+  `crates/testdata`: the test data layers.
 - `python/`: tools and tests, managed with `uv`.
 - `docs/dev/`: architecture, formats, the `.con` dialect, the headless bench, tests. `docs/user/`: for players.
 
