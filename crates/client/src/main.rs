@@ -37,6 +37,7 @@ mod submarine;
 mod graphics;
 mod decals;
 mod heat;
+mod hit_flash;
 mod grass;
 mod hud;
 mod lang;
@@ -598,7 +599,7 @@ fn main() {
     }
     app.add_plugins(DefaultPlugins.set(WindowPlugin { primary_window: Some(Window { title: crate::lang::PROJECT.into(), resolution: args.size.into(), present_mode, mode: window_mode(saved_fullscreen), ..default() }), ..default() }).set(TaskPoolPlugin { task_pool_options: pools }).set(userlog::plugin()).set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: scripted, ..default() }))
         .add_plugins((tickets::TicketsPlugin, bmfont::BmFontPlugin))
-        .add_plugins((play::PlayPlugin, sound::SoundPlugin, hud::HudPlugin, minimap::MinimapPlugin, respawn::RespawnPlugin, briefing::BriefingPlugin, menu::MenuPlugin, gauges::GaugesPlugin, submarine::SubmarinePlugin, artview::ArtViewPlugin, debug::DebugPlugin, navview::NavViewPlugin, movie::MoviePlugin, flags::FlagsPlugin));
+        .add_plugins((play::PlayPlugin, sound::SoundPlugin, hud::HudPlugin, minimap::MinimapPlugin, respawn::RespawnPlugin, briefing::BriefingPlugin, menu::MenuPlugin, gauges::GaugesPlugin, submarine::SubmarinePlugin, artview::ArtViewPlugin, hit_flash::HitFlashPlugin, debug::DebugPlugin, navview::NavViewPlugin, movie::MoviePlugin, flags::FlagsPlugin));
     // (the shaders before their materials: these load them as they are added)
     // (imported by the others, loaded for good)
     bevy::asset::embedded_asset!(app, "shaders/aerial.wesl");
