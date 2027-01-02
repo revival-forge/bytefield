@@ -37,6 +37,7 @@ mod submarine;
 mod graphics;
 mod decals;
 mod heat;
+mod hit_mark;
 mod grass;
 mod hud;
 mod lang;
@@ -597,7 +598,7 @@ fn main() {
         app.insert_resource(s);
     }
     app.add_plugins(DefaultPlugins.set(WindowPlugin { primary_window: Some(Window { title: crate::lang::PROJECT.into(), resolution: args.size.into(), present_mode, mode: window_mode(saved_fullscreen), ..default() }), ..default() }).set(TaskPoolPlugin { task_pool_options: pools }).set(userlog::plugin()).set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: scripted, ..default() }))
-        .add_plugins((tickets::TicketsPlugin, bmfont::BmFontPlugin))
+        .add_plugins((tickets::TicketsPlugin, bmfont::BmFontPlugin, hit_mark::HitMarkPlugin))
         .add_plugins((play::PlayPlugin, sound::SoundPlugin, hud::HudPlugin, minimap::MinimapPlugin, respawn::RespawnPlugin, briefing::BriefingPlugin, menu::MenuPlugin, gauges::GaugesPlugin, submarine::SubmarinePlugin, artview::ArtViewPlugin, debug::DebugPlugin, navview::NavViewPlugin, movie::MoviePlugin, flags::FlagsPlugin));
     // (the shaders before their materials: these load them as they are added)
     // (imported by the others, loaded for good)
